@@ -2,15 +2,22 @@
 
 Werkzeuge für Stadtmodelle in Metern mit nach oben gerichteter Y-Achse. Ein Stadtprojekt liefert die Geometrie, Georeferenz, Quellenangaben und örtlichen Regeln. Die Anwendung entscheidet über Kameras, Bedienung und Darstellung.
 
+Die Basis entstand beim Modellieren von Düsseldorf. Der [Leitfaden für eigene Häuser und Städte](MODELLIEREN.md) erklärt den Weg vom Kataster und von Laserscans bis zur begehbaren Geometrie. Er enthält [amtliche Datenquellen für NRW und weitere Bundesländer](MODELLIEREN.md#welche-quelle-beantwortet-welche-frage).
+
 ## Einstieg ohne Stadtdaten
 
 Für den ersten Export reicht Python ab 3.11. Im Projektstamm ausführen.
 
 ```sh
+python3 -B haus.py
 python3 -B beispiel.py
 ```
 
-[Das Beispiel](beispiel.py) schreibt zwei begehbare Flächen mit einer Wand und einer Belagsvariante als `West.glb`, `East.glb` und `Frost.glb` sowie den Katalog `stadtform.json` nach `dist/`. Die GLBs lassen sich in einem glTF-Viewer öffnen. Eine fertige Stadt und eine Benutzeroberfläche gehören zur jeweiligen Anwendung.
+[Das Hausbeispiel](haus.py) erzeugt `dist/Haus.glb` mit Satteldach, 19 Fenstern und einem begehbaren Eingang.
+
+![Ansicht des Beispielhauses mit offenem Eingang](haus.png)
+
+[Das zweite Beispiel](beispiel.py) schreibt zwei begehbare Flächen mit einer Wand und einer Belagsvariante als `West.glb`, `East.glb` und `Frost.glb` sowie den Katalog `stadtform.json` nach `dist/`. Die GLBs lassen sich in einem glTF-Viewer öffnen. Eine fertige Stadt und eine Benutzeroberfläche gehören zur jeweiligen Anwendung.
 
 ## Tests
 
@@ -21,7 +28,7 @@ python3 -B -m unittest discover -s tests
 node tests/check_basis.mjs
 ```
 
-[Der Integrationstest](tests/check_basis.mjs) erzeugt für das Beispiel zusätzlich Kollisionsdateien, lädt den zweiten Abschnitt nach, prüft die Wand und geht zum Ausgangspunkt zurück.
+[Der Integrationstest](tests/check_basis.mjs) erzeugt für die Wegstücke zusätzlich Kollisionsdateien, lädt den zweiten Abschnitt nach, prüft die Wand und geht zum Ausgangspunkt zurück. Am Haus prüft er Abmessungen, Türöffnung und Wand.
 
 ## Einbindung
 
@@ -33,6 +40,6 @@ Bei Einbindung als Git-Submodul unter `basis/` lauten die Importe aus dem Projek
 
 ## Lizenz
 
-Für den eigenen Code einschließlich des Beispiels und für die Dokumentation gilt die [GNU Affero General Public License, Version 3](LICENSE) (SPDX `AGPL-3.0-only`). Für die Dateien in [tests/vendor](tests/vendor) gilt die dort mitgelieferte [MIT-Lizenz](tests/vendor/THREE-LICENSE.txt).
+Für den eigenen Code einschließlich der Beispiele und für die Dokumentation gilt die [GNU Affero General Public License, Version 3](LICENSE) (SPDX `AGPL-3.0-only`). Für die Dateien in [tests/vendor](tests/vendor) gilt die dort mitgelieferte [MIT-Lizenz](tests/vendor/THREE-LICENSE.txt).
 
 Ein eigenständig erstelltes Modell erhält durch den Export allein keine AGPL-Lizenz. Maßgeblich sind der Inhalt der Ausgabe und die Rechte an ihren Ausgangsdaten, siehe Abschnitt 2 der Lizenz. Wer Programmcode mitliefert oder eine geänderte Version zur Interaktion über ein Netzwerk betreibt, sollte insbesondere die Abschnitte 4 bis 6 und 13 beachten.

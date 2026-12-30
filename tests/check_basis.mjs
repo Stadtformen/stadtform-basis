@@ -25,7 +25,7 @@ example(Path.cwd(), json.loads(collision.read_text()) if collision.exists() else
 const vendor=src('tests/vendor/three.module.min.js').href;
 registerHooks({resolve(id,context,next){return next(id==='three'?vendor:id,context);}});
 try{
-  for(const path of ['stadtform','js','beispiel.py'])cpSync(src(path),file(path),{recursive:true});
+  for(const path of ['stadtform','js','beispiel.py','haus.py'])cpSync(src(path),file(path),{recursive:true});
   exportExample();
   const {GLTFLoader}=await import(src('tests/vendor/GLTFLoader.js'));
   const {openCity}=await moduleAt('js/stadtformat.js');
@@ -48,6 +48,21 @@ try{
     scene.updateMatrixWorld(true);
     return scene;
   }
+  // The opening is real geometry. The adjacent wall must still stop a walker.
+  execFileSync('python3',['-B','haus.py'],{cwd:folder,stdio:'inherit'});
+  const house=await loadScene(read('dist/Haus.glb'),'Haus',[0,0]);
+  const yard=walkingSurface();
+  yard.attach(collisionModel(house,'Haus'));
+  const front=yard.floor(0,5);
+  const inside=yard.walk(front,0,-3,false);
+  assert.ok(inside.z<2.01);
+  assert.ok(yard.walk(inside,0,3,false).z>4.99);
+  assert.ok(yard.walk(yard.floor(2,5),0,-3,false).z>4);
+  const {Box3}=await import('three');
+  const box=new Box3().setFromObject(house,true);
+  assert.deepEqual(box.min.toArray(),[-6,0,-6]);
+  assert.deepEqual(box.max.toArray(),[6,9,6]);
+
   const base=openCity(JSON.parse(read('stadtform.json')));
   const collision=await compileCollisions({target:folder,offset:[offset.x,offset.z],
     models:base.world.map(id=>({id})),loadScene,collisionModel});
@@ -87,7 +102,7 @@ try{
   const expected=walkGeometry(meshes).attributes.color.array;
   for(const mesh of meshes)mesh.userData.source='KIT';
   assert.deepEqual(walkGeometry(meshes).attributes.color.array,expected);
-  console.log('Isolated city, two districts, variant, walking in both directions and wall verified.');
+  console.log('House, entrance, two districts, variant, walking in both directions and wall verified.');
 }finally{
   rmSync(folder,{recursive:true,force:true});
 }
