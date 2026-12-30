@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Stadtform 1",
+  "type": "object",
+  "required": ["format", "schema_version", "id", "coordinates", "models", "material_library"],
+  "properties": {
+    "format": {"const": "stadtform"},
+    "schema_version": {"const": 1},
+    "id": {"$ref": "#/$defs/id"},
+    "coordinates": {
+      "type": "object",
+      "required": ["units", "axes", "horizontal_epsg", "vertical_epsg", "origin_ENH_m"],
+      "properties": {
+        "units": {"const": "m"},
+        "axes": {"const": ["east", "up", "south"]},
+        "horizontal_epsg": {"type": "integer", "minimum": 1},
+        "vertical_epsg": {"type": "integer", "minimum": 1},
+        "origin_ENH_m": {"$ref": "#/$defs/xyz"}
+      }
+    },
+    "models": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"$ref": "#/$defs/model"}
+    },
+    "walking": {
+      "type": "object",
+      "required": ["version", "compression", "grid_m", "offset_xz_m", "cell_stride", "order"],
+      "properties": {
+        "version": {"const": 1},
+        "compression": {"const": "gzip"},
+        "grid_m": {"type": "number", "exclusiveMinimum": 0},
+        "offset_xz_m": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+        "cell_stride": {"type": "integer", "minimum": 1},
+        "order": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}
+      }
+    },
+    "material_library": {
+      "type": "object",
+      "required": ["version", "surfaces"],
+      "properties": {
+        "version": {"const": 1},
+        "surfaces": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {
+            "$ref": "#/$defs/preset",
+            "properties": {
+              "states": {"type": "object", "additionalProperties": {"$ref": "#/$defs/preset"}}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "xyz": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "preset": {
+      "type": "object",
+      "required": ["metallicFactor", "roughnessFactor"],
+      "properties": {
+        "metallicFactor": {"type": "number", "minimum": 0, "maximum": 1},
+        "roughnessFactor": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["file", "space", "bytes", "bounds_m", "surfaces"],
+      "properties": {
+        "file": {"type": "string", "pattern": "^[^/\\\\?#]+\\.glb$"},
+        "space": {"enum": ["world", "object", "diagram", "section"]},
+        "bytes": {"type": "integer", "minimum": 1},
+        "bounds_m": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/xyz"}},
+        "surfaces": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "variants": {"type": "object", "additionalProperties": {"$ref": "#/$defs/id"}},
+        "variant_of": {"$ref": "#/$defs/id"},
+        "walk": {
+          "type": "object",
+          "required": ["file", "cells", "glb_sha256", "sha256"],
+          "properties": {
+            "file": {"type": "string", "pattern": "^[^/\\\\?#]+\\.walk$"},
+            "cells": {"type": "array", "uniqueItems": true, "items": {"type": "integer"}},
+            "glb_sha256": {"$ref": "#/$defs/sha256"},
+            "sha256": {"$ref": "#/$defs/sha256"}
+          }
+        }
+      }
+    }
+  }
+}
