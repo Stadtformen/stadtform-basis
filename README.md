@@ -19,6 +19,8 @@ python3 -B beispiel.py
 
 [Das zweite Beispiel](beispiel.py) schreibt zwei begehbare Flächen mit einer Wand und einer Belagsvariante als `West.glb`, `East.glb` und `Frost.glb` sowie den Katalog `stadtform.json` nach `dist/`. Die GLBs lassen sich in einem glTF-Viewer öffnen. Eine fertige Stadt und eine Benutzeroberfläche gehören zur jeweiligen Anwendung.
 
+[Geländehöhen und Fassaden](MODELLIEREN.md#geländehöhen-und-fassaden) zeigt, wie du die Höhe an einem Punkt abfragst und Fenster entlang einer Wand positionierst.
+
 ## Tests
 
 Die Tests laufen offline mit Python ab 3.11 und Node.js 24. Three.js und der GLB-Lader in [tests/vendor](tests/vendor) dienen dem Integrationstest. Für sie gilt die [MIT-Lizenz von Three.js](tests/vendor/THREE-LICENSE.txt).

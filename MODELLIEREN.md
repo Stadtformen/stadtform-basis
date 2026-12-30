@@ -31,6 +31,30 @@ scene.add('Stahlrohr', poller, 'street_furniture')
 scene.write(Path('Poller.glb'))
 ```
 
+## Geländehöhen und Fassaden
+
+[Terrain](stadtform/terrain.py) erwartet zwei horizontale Koordinaten und die Höhe in Metern. Die Dreiecke verweisen über Indizes auf diese Punkte. Bei einer Überlagerung zählt der erste Treffer in der Reihenfolge der Gruppen und Dreiecke. Für Brücke und Straße kannst du getrennte Flächen abfragen. Außerhalb des Geländes liefert `at` den Wert `None`.
+
+[FacadeFrame](stadtform/facade.py) folgt einer beliebigen Wandkante in der XZ-Ebene. Entfernungen zählen vom ersten Endpunkt aus. Die zweite Koordinate einer Fassadenposition ist die absolute Höhe im Modell, die dritte der vorzeichenbehaftete Abstand zur Wand. Tauschst du die Endpunkte, wechselt die Seite für positive Abstände.
+
+```python
+from stadtform.facade import FacadeFrame
+from stadtform.mesh import Mesh
+from stadtform.terrain import Terrain
+
+boden = Terrain([(0, 0, 10), (6, 0, 13), (0, 6, 10)], [[(0, 1, 2)]])
+hoehe = boden.at(2, 1)
+assert hoehe == 11
+
+wand = Mesh()
+front = FacadeFrame(wand, (0, 1), (4, 1))
+front.panel(1, 3, hoehe + 1, hoehe + 2.5, 0.02, '#637880')
+front.solid(0.9, 3.1, hoehe + 0.9, hoehe + 1, 0, 0.15, '#ded9cc')
+assert front.point(2, hoehe) == (2, 11, 1)
+```
+
+Hier entsteht eine Fensterscheibe mit einer vorspringenden Fensterbank. `front.local(punkt)` rechnet einen XYZ-Punkt zurück in diese Wandkoordinaten. Für reine Koordinatenumrechnungen genügt `FacadeFrame(None, start, ende)`.
+
 ## Welche Quelle beantwortet welche Frage?
 
 Für das erste reale Gebäude genügen oft Grundriss, Dachform und ein Höhenprofil. Lege vor der Recherche den gewünschten Bauzustand fest. Im [Geoportal NRW](https://www.geoportal.nrw/) und in [TIM-online](https://www.tim-online.nrw.de/tim-online2/) kannst du die Lage prüfen. Die Tabelle verlinkt auf konkrete Angebote in Nordrhein-Westfalen.
