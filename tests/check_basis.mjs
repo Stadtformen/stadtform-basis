@@ -14,10 +14,10 @@ const file=p=>join(folder,p);
 const read=p=>readFileSync(file(p));
 const moduleAt=p=>import(pathToFileURL(file(p)));
 function exportExample(){
-  const script=`import json, runpy, sys
+  const script=`import json, sys
 from pathlib import Path
 sys.path.insert(0, '.')
-example = runpy.run_path('tests/test_basis.py')['example']
+from beispiel import example
 collision = Path('collision.json')
 example(Path.cwd(), json.loads(collision.read_text()) if collision.exists() else None)`;
   execFileSync('python3',['-I','-B','-c',script],{cwd:folder,stdio:'inherit'});
@@ -25,7 +25,7 @@ example(Path.cwd(), json.loads(collision.read_text()) if collision.exists() else
 const vendor=src('tests/vendor/three.module.min.js').href;
 registerHooks({resolve(id,context,next){return next(id==='three'?vendor:id,context);}});
 try{
-  for(const path of ['stadtform','js','tests/test_basis.py'])cpSync(src(path),file(path),{recursive:true});
+  for(const path of ['stadtform','js','beispiel.py'])cpSync(src(path),file(path),{recursive:true});
   exportExample();
   const {GLTFLoader}=await import(src('tests/vendor/GLTFLoader.js'));
   const {openCity}=await moduleAt('js/stadtformat.js');
