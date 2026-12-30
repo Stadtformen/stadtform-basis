@@ -21,6 +21,24 @@ python3 -B beispiel.py
 
 [Geländehöhen und Fassaden](MODELLIEREN.md#geländehöhen-und-fassaden) zeigt, wie du die Höhe an einem Punkt abfragst und Fenster entlang einer Wand positionierst.
 
+## Exportierte Geometrie auslesen
+
+Mit dem [GLB-Leser](stadtform/glb.py) kannst du das Hausbeispiel ohne weitere Python-Pakete nachmessen.
+
+```python
+from stadtform.glb import read_glb
+
+for part in read_glb("dist/Haus.glb").primitives():
+    points = list(part.positions())
+    for i, j, k in part.triangles():
+        triangle = points[i], points[j], points[k]
+        print(part.node["name"], part.extras.get("layer"), triangle)
+```
+
+Jede Platzierung in der aktiven Szene erscheint einzeln. Positionen und vorhandene Normalen (`part.normals()`) berücksichtigen die gesamte Knotenhierarchie. Indizes behalten die Reihenfolge der Quelldatei auch bei Spiegelung. `part.extras` erbt Angaben der Eltern, `part.material` enthält das Material oder `None`. Koordinaten bleiben in Modellmetern. Den Bezug zur Karte legt das Stadtprojekt fest.
+
+Der Leser unterstützt statische GLB-2.0-Dreiecke mit einem eingebetteten Puffer, dichten Float32-Vektoren und optionalen 8-, 16- oder 32-Bit-Indizes. Er lädt keine externen Dateien. Für reine Ausdehnungen genügt weiterhin der Katalog, der nur den JSON-Kopf liest.
+
 ## Tests
 
 Die Tests laufen offline mit Python ab 3.11 und Node.js 24. Three.js und der GLB-Lader in [tests/vendor](tests/vendor) dienen dem Integrationstest. Für sie gilt die [MIT-Lizenz von Three.js](tests/vendor/THREE-LICENSE.txt).
