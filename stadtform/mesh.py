@@ -90,6 +90,19 @@ class Mesh:
             self.tri(end,s[i-1],s[i],color)
 
 
+def iter_faces(mesh: Mesh):
+    """Yield (material key, triangle) in mesh order, without transforming vertices.
+
+    Each triangle is a tuple of three original (position, normal) pairs.
+    Finish each material separately so a malformed group cannot borrow
+    vertices from the next one. Do not modify the mesh while iterating.
+    """
+    for material, vertices in mesh.parts.items():
+        it = iter(vertices)
+        for triangle in zip(it, it, it, strict=True):
+            yield material, triangle
+
+
 def linear(hexcode):
     def channel(c):
         return c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4

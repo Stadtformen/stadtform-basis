@@ -21,6 +21,23 @@ python3 -B beispiel.py
 
 [Geländehöhen und Fassaden](MODELLIEREN.md#geländehöhen-und-fassaden) zeigt, wie du die Höhe an einem Punkt abfragst und Fenster entlang einer Wand positionierst.
 
+## Dreiecke vor dem Export lesen
+
+[`iter_faces`](stadtform/mesh.py) liefert die Dreiecke eines Meshes in lokalen Koordinaten. So lässt sich zum Beispiel eine Materialgruppe mitsamt ihren ursprünglichen Normalen in ein neues Mesh kopieren.
+
+```python
+from stadtform.mesh import Mesh, iter_faces
+
+haus = Mesh()
+haus.box((0, 3, 0), (8, 6, 10), "#eeeeee")
+kopie = Mesh()
+for material, dreieck in iter_faces(haus):
+    if material == "#eeeeee":
+        kopie.parts[material].extend(dreieck)
+```
+
+Jede Ecke ist ein Paar aus Position und Normale. Reihenfolge der Materialgruppen, Umlaufrichtung und doppelte Dreiecke bleiben erhalten. Während des Lesens das Quellmesh unverändert lassen. Eine unvollständige Dreiergruppe löst `ValueError` aus.
+
 ## Exportierte Geometrie auslesen
 
 Mit dem [GLB-Leser](stadtform/glb.py) kannst du das Hausbeispiel ohne weitere Python-Pakete nachmessen.
