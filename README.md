@@ -39,6 +39,21 @@ Jede Platzierung in der aktiven Szene erscheint einzeln. Positionen und vorhande
 
 Der Leser unterstützt statische GLB-2.0-Dreiecke mit einem eingebetteten Puffer, dichten Float32-Vektoren und optionalen 8-, 16- oder 32-Bit-Indizes. Er lädt keine externen Dateien. Für reine Ausdehnungen genügt weiterhin der Katalog, der nur den JSON-Kopf liest.
 
+## Geländedreiecke wiederfinden
+
+[Geometrische Verweise](stadtform/faces.py) verknüpfen einen Schnitt mit der ursprünglichen Fläche. Das Gelände enthält `vertices` mit drei Koordinaten pro Punkt und `triangles` mit Indextripeln je Belag.
+
+```python
+from stadtform.faces import face_references, resolve_faces
+
+# Bei der Vermessung erstellen und gemeinsam mit dem Schnitt als JSON speichern.
+refs = face_references(grid, {"yard": [101]}, context="rampe")
+# Beim nächsten Bau vor dem Schnitt an der aktuellen Geometrie auflösen.
+remove = resolve_faces(current_grid, refs, context="rampe")
+```
+
+Der Schlüssel bleibt bei umsortierten Punkten, Dreiecken oder zyklisch verschobenen Ecken gleich. Die Zuordnung gilt innerhalb des jeweiligen Geländes und Belags. Änderungen an Koordinaten, Höhen oder Umlaufrichtung sowie fehlende oder mehrdeutige Treffer stoppen den Schnitt. In diesem Fall den abhängigen Schnitt neu vermessen und prüfen. Das Verfahren verwendet die ungerundeten Koordinaten als Float64 und speichert je Fläche eine kompakte BLAKE2b-Kennung mit 128 Bit.
+
 ## Tests
 
 Die Tests laufen offline mit Python ab 3.11 und Node.js 24. Three.js und der GLB-Lader in [tests/vendor](tests/vendor) dienen dem Integrationstest. Für sie gilt die [MIT-Lizenz von Three.js](tests/vendor/THREE-LICENSE.txt).
