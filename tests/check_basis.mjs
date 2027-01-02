@@ -35,6 +35,41 @@ try{
   const {compileCollisions}=await moduleAt('stadtform/kollisionen.mjs');
   const {walkGeometry}=await moduleAt('js/gehinstanzen.js');
   const {combine}=await moduleAt('js/package.js');
+  const {spatialView}=await moduleAt('js/raumsicht.js');
+  {
+    const {Group,PerspectiveCamera,OrthographicCamera}=await import('three');
+    const rig=new Group(),camera=new PerspectiveCamera(90,1,.1,100);
+    rig.position.x=100;
+    rig.add(camera);
+    const shadow=new OrthographicCamera(-2,2,2,-2,.1,100);
+    shadow.position.set(80,0,0);
+    const cube=(x,z)=>[[x-1,-1,z-1],[x+1,1,z+1]];
+    const boxes={front:cube(0,-20),sibling:cube(80,20),back:cube(0,20),
+      edge:cube(24,-20),caster:cube(-20,-8),close:cube(0,4),
+      invalid:[[8,1,1],[0,0,0]],missing:undefined};
+    const names=new Set(Object.keys(boxes)),loaded=new Set();
+    const select=spatialView(names,{boundsOf:n=>boxes[n],offset:[100,0,0],
+      groupOf:n=>n==='sibling'?'front':n});
+    const view=options=>[...select(names,loaded,[camera,shadow],options)];
+    assert.deepEqual(view(),['front','sibling','caster','invalid','missing']);
+    assert.deepEqual([...select(names.keys(),loaded,[camera,shadow])],view());
+    const original=camera.projectionMatrix.clone();
+    assert.deepEqual(view({near:5,margin:.25}),[...names].filter(n=>n!=='back'));
+    assert.ok(camera.projectionMatrix.equals(original));
+    assert.ok(view({keep:new Set(['back'])}).includes('back'));
+    loaded.add('back');
+    assert.ok(view().includes('back'));
+    assert.deepEqual([...loaded],['back']);
+    loaded.clear();
+    camera.rotation.y=Math.PI;
+    assert.deepEqual(view(),['back','caster','close','invalid','missing']);
+    assert.equal(select(names,loaded,[]),names);
+    const unknown=new Set(['other','front']);
+    assert.equal(select(unknown,loaded,[camera]),unknown);
+    shadow.projectionMatrix.elements.fill(0);
+    assert.equal(select(names,loaded,[camera,shadow]),names);
+    assert.deepEqual([...names],Object.keys(boxes));
+  }
   await moduleAt('js/sichtfeld.js');
   await moduleAt('js/viertelspeicher.js');
 
