@@ -68,33 +68,57 @@ export function districtIndex(names,initial,walking,offset,entryOf){
 // an in-flight batch. A failed batch has not yet changed the scene and may
 // be requested again. Every waiter checks its own selection before moving.
 export function districtLoader(order,install){
-  const loaded=new Set();
-  let running,wanted=new Set();
-  function missing(names){
-    for(const n of names)if(!loaded.has(n))return true;
-    return false;
+  const layers=districtLayers(order,view=>install([...view]));
+  return Object.assign(layers.view,{request:names=>layers.request(names)});
+}
+
+// Keep a single writer, but track drawing and walking independently. A later
+// request may need the other half of an in-flight model. Re-evaluate both
+// sets after each successful installation, including any local fallbacks.
+export function districtLayers(order,install){
+  function layer(active){
+    const loaded=new Set();
+    return {loaded,get busy(){return !!running&&active();},missing(names){
+      for(const name of names)if(!loaded.has(name))return true;
+      return false;
+    }};
+  }
+  let running,wanted,draw,step,drawing,walking;
+  const view=layer(()=>drawing||view.missing(draw));
+  const walk=layer(()=>walking||walk.missing(step));
+  // Turn even a synchronous exception into a rejected installation. The
+  // writer must own its promise before pump's finally releases it for retry.
+  async function apply(visuals,floors){
+    drawing=visuals.size>0;
+    walking=floors.size>0;
+    await install(visuals,floors);
+    for(const n of visuals)view.loaded.add(n);
+    for(const n of floors)walk.loaded.add(n);
   }
   async function pump(){
     try{
       while(wanted.size){
         const batch=[];
         for(const n of wanted){
-          if(!loaded.has(n))batch.push(n);
+          if((draw.has(n)&&!view.loaded.has(n))||(step.has(n)&&!walk.loaded.has(n)))batch.push(n);
           if(batch.length===6)break;
         }
         if(!batch.length)break;
         batch.sort((a,b)=>order.get(a)-order.get(b));
-        await install(batch);
-        for(const n of batch)loaded.add(n);
+        const visuals=new Set(batch.filter(n=>draw.has(n)&&!view.loaded.has(n)));
+        const floors=new Set(batch.filter(n=>step.has(n)&&!walk.loaded.has(n)));
+        await apply(visuals,floors);
       }
     }finally{
       running=null;
     }
   }
-  function request(names){
-    wanted=new Set(names);
-    if(!running&&missing(wanted))running=pump();
+  function request(visuals=[],floors=[]){
+    draw=new Set(visuals);
+    step=new Set(floors);
+    wanted=new Set([...draw,...step]);
+    if(!running&&(view.missing(draw)||walk.missing(step)))running=pump();
     return running;
   }
-  return {loaded,missing,request,get busy(){return !!running;}};
+  return {view,walk,request,get busy(){return !!running;}};
 }

@@ -161,20 +161,35 @@ async function digest(bytes){
   return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
 }
 
-// A caller supplies the locator for the file relative to its own catalog.
-export async function loadCollision(walking,entry,glb,offset,request=fetch){
+// Validate the scene while the original buffer is available. The ticket
+// contains only the locator and checksum, never the GLB or its parsed scene.
+export async function collisionSource(walking,entry,glb,offset){
   if(!entry || walking?.version!==collisionVersion || walking.compression!=='gzip' ||
      walking.offset_xz_m?.[0]!==offset.x || walking.offset_xz_m?.[1]!==offset.z ||
      !globalThis.crypto?.subtle || !globalThis.DecompressionStream)return;
   try{
     if(await digest(glb)!==entry.glb_sha256)return;
-    const response=await request(entry.file);
+    return {file:entry.file,sha256:entry.sha256};
+  }catch{
+    return;
+  }
+}
+
+export async function fetchCollision(source,request=fetch){
+  if(!source)return;
+  try{
+    const response=await request(source.file);
     if(!response.ok)return;
     const bytes=await response.arrayBuffer();
-    if(await digest(bytes)!==entry.sha256)return;
+    if(await digest(bytes)!==source.sha256)return;
     const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     return readCollision(await new Response(stream).arrayBuffer());
   }catch{
     return;
   }
+}
+
+// Existing callers may still need both parts at the same time.
+export async function loadCollision(walking,entry,glb,offset,request=fetch){
+  return fetchCollision(await collisionSource(walking,entry,glb,offset),request);
 }

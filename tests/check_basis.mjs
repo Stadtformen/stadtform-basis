@@ -30,8 +30,8 @@ try{
   const {GLTFLoader}=await import(src('tests/vendor/GLTFLoader.js'));
   const {openCity}=await moduleAt('js/stadtformat.js');
   const {createWalkSystem}=await moduleAt('js/gehen.js');
-  const {districtIndex,districtLoader}=await moduleAt('js/viertellader.js');
-  const {loadCollision}=await moduleAt('js/kollision.js');
+  const {districtIndex,districtLoader,districtLayers}=await moduleAt('js/viertellader.js');
+  const {loadCollision,collisionSource,fetchCollision}=await moduleAt('js/kollision.js');
   const {compileCollisions}=await moduleAt('stadtform/kollisionen.mjs');
   const {walkGeometry}=await moduleAt('js/gehinstanzen.js');
   const {combine}=await moduleAt('js/package.js');
@@ -92,6 +92,72 @@ try{
   assert.equal(across.source,'East');
   assert.ok(surface.walk(across,2,0,false).x<51);
   assert.equal(surface.walk(across,-4,0).source,'West');
+
+  // Verify original bytes once. The ticket can outlive the GLB and does
+  // not grant a different variant or a substituted floor file.
+  const east=city.model('East'),west=city.model('West');
+  const ticket=await collisionSource(city.walking,east.walk,read(east.file),offset);
+  assert.deepEqual(ticket,{file:east.walk.file,sha256:east.walk.sha256});
+  assert.equal(await collisionSource(city.walking,east.walk,read('Frost.glb'),offset),undefined);
+  assert.equal(await collisionSource(city.walking,east.walk,read(east.file),{x:0,z:0}),undefined);
+  assert.equal(await fetchCollision(ticket,()=>new Response(read(west.walk.file))),undefined);
+
+  // West is visible first. East has a verified source and gets its floor
+  // first. The next request must install just the missing halves.
+  const separate=walkingSurface(),sources=new Map([['East',ticket]]),requests=[];
+  const take=file=>{requests.push(file);return read(file);};
+  const layers=districtLayers(index.order,async (visuals,floors)=>{
+    for(const id of visuals){
+      const m=city.model(id),glb=take(m.file);
+      await loadScene(glb,id,city.walking.offset_xz_m);
+      if(!sources.has(id))sources.set(id,await collisionSource(city.walking,m.walk,glb,offset));
+    }
+    for(const id of floors){
+      const model=await fetchCollision(sources.get(id),path=>new Response(take(path)));
+      separate.attach(model,index.order.get(id));
+    }
+  });
+  await layers.request(['West'],['East']);
+  assert.deepEqual(requests,[west.file,east.walk.file]);
+  assert.equal(separate.floor(46,-1),undefined);
+  assert.deepEqual(separate.floor(50,-1),surface.floor(50,-1));
+  await layers.request(city.world,city.world);
+  const from=separate.floor(46,-1),to=separate.walk(from,4,0);
+  assert.deepEqual(from,start);
+  assert.deepEqual(to,across);
+  assert.deepEqual(separate.walk(to,2,0,false),surface.walk(across,2,0,false));
+  await layers.request(['West'],['West']);
+  assert.deepEqual(separate.walk(to,-4,0),surface.walk(across,-4,0));
+  assert.deepEqual(requests,[west.file,east.walk.file,east.file,west.walk.file]);
+
+  // A new destination replaces queued work while a visual is in flight.
+  // A failed floor batch is retryable. Local reconstruction can add a visual.
+  const gate=Promise.withResolvers(),attempts=[];
+  const changing=districtLayers(index.order,async (visuals,floors)=>{
+    attempts.push([[...visuals],[...floors]]);
+    if(attempts.length===1)return gate.promise;
+    if(attempts.length===2)throw Error('floor unavailable');
+    visuals.add('East');
+  });
+  const first=changing.request(['West']);
+  assert.ok(changing.busy&&changing.view.busy&&!changing.walk.busy);
+  const second=changing.request([],city.world);
+  assert.ok(changing.view.busy&&changing.walk.busy);
+  gate.resolve();
+  await assert.rejects(Promise.all([first,second]),/floor unavailable/);
+  assert.ok(!changing.busy);
+  assert.deepEqual(changing.view.loaded,new Set(['West']));
+  assert.equal(changing.walk.loaded.size,0);
+  await changing.request([],city.world);
+  await changing.request(city.world,city.world);
+  assert.deepEqual(attempts,[[['West'],[]],[[],city.world],[[],city.world]]);
+  assert.ok(!changing.view.missing(city.world)&&!changing.walk.missing(city.world));
+  let tries=0;
+  const retry=districtLayers(index.order,()=>{if(!tries++)throw Error('offline');});
+  await assert.rejects(retry.request([],['West']),/offline/);
+  assert.ok(!retry.busy&&retry.walk.missing(['West']));
+  await retry.request([],['West']);
+  assert.ok(!retry.walk.missing(['West']));
 
   const merged=combine(city.world.map(id=>buffer(read(city.model(id).file))));
   const {scene}=await loader.parseAsync(merged,'');
