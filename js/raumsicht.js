@@ -1,7 +1,7 @@
 // Select only whole drawing groups from an application's existing candidates.
 // The caller supplies conservative model bounds in the same frame as the
 // cameras, or undefined for objects that must never be deferred.
-import {Box3,Frustum,Matrix4,Vector3} from 'three';
+import {Box3,Camera,Frustum,Matrix4,Quaternion,Vector3} from 'three';
 
 function box(bounds,offset){
   if(!Array.isArray(bounds)||bounds.length!==2||
@@ -58,4 +58,40 @@ export function spatialView(names,{boundsOf,groupOf=name=>name,offset=[0,0,0]}){
     for(const name of wanted)if(groups.has(records.get(name).group))selected.add(name);
     return selected;
   };
+}
+
+// Extrapolate the last two actual poses, including strafing and backwards
+// motion. The returned camera is reused and must only be used for planning.
+export function viewForecast({seconds=.55,maxDistance=3,maxAngle=Math.PI/6}={}){
+  if(![seconds,maxDistance,maxAngle].every(v=>Number.isFinite(v)&&v>0))
+    throw RangeError('Ungültiger Vorlauf');
+  const future=new Camera(),previous=new Vector3(),rotation=new Quaternion();
+  const travel=new Vector3(),turn=new Quaternion(),axis=new Vector3();
+  let seeded=false;
+  function predict(camera,dt){
+    camera.getWorldPosition(future.position);
+    camera.getWorldQuaternion(future.quaternion);
+    travel.subVectors(future.position,previous);
+    // Ignore the settling eye height of an otherwise stationary walker.
+    travel.y=0;
+    turn.copy(rotation).invert().multiply(future.quaternion).normalize();
+    previous.copy(future.position);
+    rotation.copy(future.quaternion);
+    if(!seeded){seeded=true;return;}
+    const distance=travel.length(),angle=2*Math.acos(Math.min(1,Math.abs(turn.w)));
+    // A long pause, jump or snap to a different viewpoint is not a velocity.
+    if(!(dt>0&&dt<=.25)||distance>maxDistance||angle>Math.PI/2||
+       (distance<.0001&&angle<.0001))return;
+    future.position.add(travel.multiplyScalar(seconds/dt).clampLength(0,maxDistance));
+    if(angle>=.0001){
+      axis.set(turn.x,turn.y,turn.z).normalize();
+      if(turn.w<0)axis.negate();
+      future.quaternion.multiply(turn.setFromAxisAngle(axis,Math.min(maxAngle,angle*seconds/dt)));
+    }
+    future.projectionMatrix.copy(camera.projectionMatrix);
+    future.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    future.updateMatrixWorld(true);
+    return future;
+  }
+  return {predict,reset(){seeded=false;}};
 }

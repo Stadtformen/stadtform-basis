@@ -35,7 +35,42 @@ try{
   const {compileCollisions}=await moduleAt('stadtform/kollisionen.mjs');
   const {walkGeometry}=await moduleAt('js/gehinstanzen.js');
   const {combine}=await moduleAt('js/package.js');
-  const {spatialView}=await moduleAt('js/raumsicht.js');
+  const {spatialView,viewForecast}=await moduleAt('js/raumsicht.js');
+  {
+    const {Group,PerspectiveCamera,Vector3}=await import('three');
+    const rig=new Group(),camera=new PerspectiveCamera(65,1.4,.1,120);
+    rig.position.set(6,0,9);
+    rig.add(camera);
+    const forecast=viewForecast({seconds:.5,maxDistance:2,maxAngle:.3});
+    assert.throws(()=>viewForecast({seconds:0}),RangeError);
+    assert.equal(forecast.predict(camera,.1),undefined);
+    camera.position.y=.12;
+    assert.equal(forecast.predict(camera,.1),undefined,'eye settling');
+    camera.position.x=.2;
+    camera.rotation.y=.02;
+    const pose=camera.quaternion.clone();
+    const next=forecast.predict(camera,.1);
+    assert.ok(next.position.distanceTo(new Vector3(7.2,.12,9))<1e-8);
+    assert.ok(Math.abs(next.rotation.y-.12)<1e-8);
+    assert.ok(camera.quaternion.equals(pose)&&camera.position.x===.2);
+    assert.ok(next.projectionMatrix.equals(camera.projectionMatrix));
+    camera.position.z=1;
+    camera.rotation.y=-.2;
+    const back=forecast.predict(camera,.1);
+    assert.ok(back.position.distanceTo(new Vector3(6.2,.12,12))<1e-8);
+    assert.ok(Math.abs(back.rotation.y+.5)<1e-8,'bound the opposite turn');
+    camera.position.x+=20;
+    assert.equal(forecast.predict(camera,.1),undefined,'teleport');
+    camera.rotation.y=Math.PI-.01;
+    assert.equal(forecast.predict(camera,.1),undefined,'snap');
+    camera.rotation.y=-Math.PI+.01;
+    assert.ok(Math.abs(forecast.predict(camera,.1).quaternion.angleTo(camera.quaternion)-.1)<1e-7);
+    camera.position.z+=.1;
+    assert.equal(forecast.predict(camera,2),undefined,'long pause');
+    forecast.reset();
+    camera.position.z+=.1;
+    assert.equal(forecast.predict(camera,.1),undefined,'new destination');
+  }
   {
     const {Group,PerspectiveCamera,OrthographicCamera}=await import('three');
     const rig=new Group(),camera=new PerspectiveCamera(90,1,.1,100);
