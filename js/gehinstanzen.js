@@ -3,35 +3,39 @@
 // look up the exact Float32 positions and normals shared by adjoining faces.
 import * as T from 'three';
 
+import {vertexWriter} from './geometriekern.js';
+
+export function geometrySize(items){
+  let vertices=0,indices=0;
+  for(const {geometry:g} of items){
+    vertices+=g.attributes.position.count;indices+=g.index?.count??g.attributes.position.count;
+  }
+  return {vertices,indices};
+}
+
+export function setGeometry(geo,{position,normal,color,index}){
+  for(const [name,array] of [['position',position],['normal',normal],['color',color]])
+    geo.setAttribute(name,new T.BufferAttribute(array,3));
+  geo.setIndex(new T.BufferAttribute(index,1));
+  return geo;
+}
+
 // Size before allocating. Growing plain JS arrays first exhausts the heap
 // when the whole market is loaded.
-export function walkGeometry(items,shadeFor){
-  let vertices=0,indicesCount=0;
-  for(const {geometry:g} of items){
-    vertices+=g.attributes.position.count;indicesCount+=g.index?.count??g.attributes.position.count;
-  }
-  const geo=new T.BufferGeometry(),vec=new T.Vector3(),normal=new T.Matrix3();
-  const position=new Float32Array(3*vertices),normals=new Float32Array(3*vertices);
-  const colors=new Float32Array(3*vertices);
-  const indices=vertices<65535?new Uint16Array(indicesCount):new Uint32Array(indicesCount);
+export function walkGeometry(items,shadeFor,geo=new T.BufferGeometry()){
+  const {vertices,indices}=geometrySize(items);
+  const position=new Float32Array(3*vertices),normal=new Float32Array(3*vertices);
+  const color=new Float32Array(3*vertices);
+  const index=vertices<65535?new Uint16Array(indices):new Uint32Array(indices);
+  const write=vertexWriter(T,{position,normal,color});
   let shift=0,offset=0;
   for(const obj of items){
-    const g=obj.geometry,pos=g.attributes.position,{color}=obj.material;
-    const shadeAt=shadeFor?.(obj);
-    normal.getNormalMatrix(obj.matrixWorld);
-    for(let i=0;i<pos.count;i++){
-      const start=3*(shift+i);
-      vec.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld).toArray(position,start);
-      const shade=shadeAt?shadeAt(vec.y):1;
-      vec.fromBufferAttribute(g.attributes.normal,i).applyNormalMatrix(normal).toArray(normals,start);
-      colors[start]=color.r*shade;colors[start+1]=color.g*shade;colors[start+2]=color.b*shade;
-    }
-    for(let i=0;i<(g.index?.count??pos.count);i++)indices[offset++]=shift+(g.index?g.index.getX(i):i);
+    const g=obj.geometry,pos=g.attributes.position;
+    write(pos,g.attributes.normal,0,pos.count,shift,obj.matrixWorld,obj.material.color,shadeFor?.(obj));
+    for(let i=0;i<(g.index?.count??pos.count);i++)index[offset++]=shift+(g.index?g.index.getX(i):i);
     shift+=pos.count;
   }
-  for(const [id,a] of [['position',position],['normal',normals],['color',colors]])geo.setAttribute(id,new T.BufferAttribute(a,3));
-  geo.setIndex(new T.BufferAttribute(indices,1));
-  return geo;
+  return setGeometry(geo,{position,normal,color,index});
 }
 
 const minCopies=4,minTriangles=3072,maxPeriod=16,maxInstances=256;
@@ -179,7 +183,15 @@ export function drawWalkInstances(geo,projection,view,submit){
 
 // Recreate the original single buffer on demand for the F3 comparison.
 // It is discarded again immediately on returning to the optimised view.
-function expandWalk(parts,vertices,indices){
+function expandWalk(parts){
+  // A plain part may still be waiting for its buffers during planning.
+  // The comparison geometry is only requested after the whole batch is ready.
+  let vertices=0,indices=0;
+  for(const {geometry:g} of parts){
+    const count=g.instanceCount??1;
+    vertices+=g.attributes.position.count*count;
+    indices+=g.index.count*count;
+  }
   const geo=new T.BufferGeometry();
   const positions=new Float32Array(3*vertices),normals=new Float32Array(3*vertices),colors=new Float32Array(3*vertices);
   const index=vertices<65535?new Uint16Array(indices):new Uint32Array(indices);
@@ -210,11 +222,7 @@ function expandWalk(parts,vertices,indices){
 
 function variant(parts,material){
   const group=new T.Group();
-  let vertices=0,indices=0;
   for(const mesh of parts){
-    const g=mesh.geometry,count=g.instanceCount??1;
-    vertices+=g.attributes.position.count*count;
-    indices+=g.index.count*count;
     mesh.castShadow=mesh.receiveShadow=true;
     group.add(mesh);
   }
@@ -226,7 +234,7 @@ function variant(parts,material){
       original=null;
       group.add(...parts);
     }else if(!enabled && !original){
-      original=new T.Mesh(expandWalk(parts,vertices,indices),material);
+      original=new T.Mesh(expandWalk(parts),material);
       original.castShadow=original.receiveShadow=true;
       original.renderOrder=parts[0].renderOrder;
       group.clear();group.add(original);
@@ -234,7 +242,7 @@ function variant(parts,material){
   }};
 }
 
-export function walkInstances(batch,material,capabilities,{shadeFor,allowInstance}={}){
+export function walkInstances(batch,material,capabilities,{shadeFor,allowInstance,geometry=walkGeometry}={}){
   const {items}=batch;
   if(T.REVISION!=='180' || !capabilities.maxVertexTextures || !capabilities.maxTextureSize ||
      capabilities.maxVertexUniforms<256 ||
@@ -244,7 +252,7 @@ export function walkInstances(batch,material,capabilities,{shadeFor,allowInstanc
   function plain(end,plainMaterial=material.clone()){
     if(end===next)return;
     const slice=items.slice(next,end);
-    parts.push(new T.Mesh(walkGeometry(slice,shadeFor),plainMaterial));
+    parts.push(new T.Mesh(geometry(slice,shadeFor),plainMaterial));
   }
   for(const run of repetitions(items)){
     const end=run.start+run.count*run.period;

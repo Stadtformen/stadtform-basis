@@ -81,9 +81,36 @@ Die Tests laufen offline mit Python ab 3.11 und Node.js 24. Three.js und der GLB
 python3 -B -m unittest discover -s tests
 node tests/check_basis.mjs
 node tests/check_vorladen.mjs
+node tests/check_geometriearbeit.mjs
 ```
 
 [Der Integrationstest](tests/check_basis.mjs) erzeugt für die Wegstücke zusätzlich Kollisionsdateien, lädt den zweiten Abschnitt nach, prüft die Wand und geht zum Ausgangspunkt zurück. Am Haus prüft er Abmessungen, Türöffnung und Wand.
+
+## Geometrie im Hintergrund aufbereiten
+
+[geometryBuilder](js/geometriearbeit.js) fasst statische Meshes in Weltkoordinaten zusammen. Der Aufrufer erstellt einen Builder pro Ansicht. Im Worker gelten die Import-Maps der Seite nicht. Deshalb lädt die Anwendung dort denselben Three.js-Kern über eine Moduladresse und übergibt ihn an [geometryWorker](js/geometriekern.js).
+
+```js
+// Geometrie-Worker der Anwendung
+import * as T from './vendor/three.core.min.js';
+import {geometryWorker} from '../basis/js/geometriekern.js';
+globalThis.onmessage = geometryWorker(T);
+```
+
+```js
+// Im Viewer
+import {geometryBuilder} from '../basis/js/geometriearbeit.js';
+const builder = geometryBuilder({
+  createWorker: () => new Worker(new URL('./geometrie-worker.js', import.meta.url), {type: 'module'})
+});
+const geometries = groups.map(items => builder.geometry(items));
+await builder.finish();
+// Erst jetzt sind alle Attribute und Indizes verfügbar.
+```
+
+Bis zum Abschluss alle Quellobjekte und ihre Weltmatrizen unverändert lassen. Ergebnisse in der gewünschten Zeichenreihenfolge einbinden. Für gewöhnliche Abschnitte einer Instanzgruppe erhält `walkInstances` die Option `geometry: builder.geometry`. Ortsabhängige Helligkeitsfunktionen kann die Anwendung als identisch geordnete Liste `shades` im Builder und als zweiten Parameter von `geometryWorker` registrieren. Die Berechnung verwendet die Höhe vor der Rundung auf Float32.
+
+Standardmäßig laufen bis zu zwei Aufträge gleichzeitig. Ab 16.384 Vertices pro zusammenhängendem Abschnitt werden private Positions-, Normalen- und Indexpuffer an den Worker übergeben. Er bearbeitet sie direkt und sendet sie zusammen mit den Farben zurück. Geteilte GLB-Attribute bleiben beim Aufrufer. Kleine Abschnitte, unbekannte Helligkeitsfunktionen und ungeeignete Attribute werden direkt berechnet. Bei fehlendem Worker, einem Fehler oder mehr als zehn Sekunden Wartezeit pro Auftrag übernimmt die lokale Berechnung. `builder.stats()` liefert die Zähler, `builder.dispose()` beendet die Worker beim Abbau der Ansicht.
 
 ## Einbindung
 
