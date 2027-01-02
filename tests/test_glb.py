@@ -6,7 +6,7 @@ import struct
 from tempfile import TemporaryDirectory
 import unittest
 
-from stadtform.glb import read_glb, read_header
+from stadtform.glb import read_glb, read_header, triangle_format
 from stadtform.mesh import Mesh, Scene
 
 
@@ -34,6 +34,38 @@ class ReadGLB(unittest.TestCase):
         self.assertEqual(next(b.positions()), (9,0,0))
         self.assertEqual(list(a.normals()), [(0,0,1)]*3)
         self.assertEqual(list(a.triangles()), [(0,1,2)])
+
+    def test_writer_chooses_index_width_per_primitive_and_aligns_views(self):
+        mesh = Mesh()
+        # 65,535 different vertices. Repeated triangles increase the index
+        # count above 65,535 without increasing the largest index.
+        a, b = '#112233', '#445566'
+        for x in range(0, 65535, 3):
+            mesh.tri((x,0,0), (x+1,0,0), (x,1,0), a)
+        mesh.parts[b].extend(mesh.parts[a])
+        mesh.parts[a].extend(mesh.parts[a][:6])
+        mesh.tri((0,0,0), (1,0,0), (0,2,0), b)
+        mesh.tri((0,0,0), (1,0,0), (0,1,0), '#778899')
+        scene = Scene('Index widths')
+        scene.add('Boundaries', mesh, 'test')
+        scene.write(self.path)
+
+        asset = read_glb(self.path)
+        doc = asset.document
+        self.assertEqual(doc['buffers'][0]['byteLength'] % 4, 0)
+        for view in doc['bufferViews']:
+            self.assertEqual(view['byteOffset'] % 4, 0)
+        for part, kind, size in zip(doc['meshes'][0]['primitives'], (5123,5125,5123),
+                                    (65541*2,65538*4,3*2), strict=True):
+            acc = doc['accessors'][part['indices']]
+            self.assertEqual(acc['componentType'], kind)
+            self.assertEqual(doc['bufferViews'][acc['bufferView']]['byteLength'], size)
+        small, large, last = asset.primitives()
+        expected = [(i,i+1,i+2) for i in range(0, 65535, 3)]
+        self.assertEqual(list(small.triangles()), expected + expected[:2])
+        self.assertEqual(list(large.triangles()), expected + [(0,1,65535)])
+        self.assertEqual(list(last.triangles()), [(0,1,2)])
+        self.assertEqual(list(last.positions()), [(0,0,0), (1,0,0), (0,1,0)])
 
     def fixture(self, index_type=5123, indices=(2,0,1)):
         q = sqrt(.5)
@@ -86,6 +118,13 @@ class ReadGLB(unittest.TestCase):
                 part, = asset.primitives()
                 self.assertEqual(list(part.normals()), [])
                 self.assertEqual(list(part.triangles()), [(2,0,1)] if kind else [(0,1,2)])
+
+    def test_triangle_format_for_direct_index_reads(self):
+        for kind, fmt in ((5121,'<BBB'), (5123,'<HHH'), (5125,'<III')):
+            self.assertEqual(triangle_format(dict(type='SCALAR', componentType=kind)), fmt)
+        for kind, shape in ((5126,'SCALAR'), (5123,'VEC3')):
+            with self.assertRaises(ValueError):
+                triangle_format(dict(type=shape, componentType=kind))
 
     def test_reject_broken_geometry(self):
         asset = self.fixture(indices=(0,1,3))

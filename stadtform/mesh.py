@@ -142,12 +142,18 @@ class Scene:
         doc = dict(asset=asset,
                    scene=0, scenes=[dict(nodes=[0])], nodes=self.nodes,
                    buffers=[], bufferViews=[], accessors=[], materials=[], meshes=[])
-        def acc(items, indices=False):
+        def acc(items, *, vertex_count=None):
+            indices = vertex_count is not None
             size = 1 if indices else 3
-            code = 'I' if indices else 'f'
+            # The dense indices run from 0 to vertex_count - 1. glTF reserves
+            # 65535 for primitive restart, so 65534 is the last usable uint16.
+            if indices:
+                code, component = ('H', 5123) if vertex_count <= 65535 else ('I', 5125)
+            else:
+                code, component = 'f', 5126
             n = len(items)//size
             packed = struct.pack('<'+str(len(items))+code, *items)
-            a = dict(bufferView=len(doc['bufferViews']), componentType=5125 if indices else 5126,
+            a = dict(bufferView=len(doc['bufferViews']), componentType=component,
                      count=n, type='SCALAR' if indices else 'VEC3')
             if not indices:
                 real = struct.unpack('<'+str(len(items))+'f', packed)
@@ -156,6 +162,8 @@ class Scene:
                                            target=34963 if indices else 34962))
             doc['accessors'].append(a)
             data.extend(packed)
+            # Align the next view and the BIN chunk, outside this view's data.
+            data.extend(b'\0' * (-len(data) % 4))
             return len(doc['accessors'])-1
         # Legacy strings retain their original grouping and material order.
         # If separate meshes disagree about the provenance of a swatch, leave
@@ -201,7 +209,8 @@ class Scene:
                 indices = [unique.setdefault(v,len(unique)) for v in vertices]
                 attr = dict(POSITION=acc([x for p,n in unique for x in p]),
                             NORMAL=acc([x for p,n in unique for x in n]))
-                primitives.append(dict(attributes=attr,material=colors[key],indices=acc(indices,True)))
+                primitives.append(dict(attributes=attr,material=colors[key],
+                                       indices=acc(indices,vertex_count=len(unique))))
             name = next(o['name'] for o in self.objects if o['mesh']==idx)
             doc['meshes'].append(dict(name=name,primitives=primitives))
         doc['buffers'] = [dict(byteLength=len(data))]

@@ -56,6 +56,8 @@ Jede Platzierung in der aktiven Szene erscheint einzeln. Positionen und vorhande
 
 Der Leser unterstützt statische GLB-2.0-Dreiecke mit einem eingebetteten Puffer, dichten Float32-Vektoren und optionalen 8-, 16- oder 32-Bit-Indizes. Er lädt keine externen Dateien. Für reine Ausdehnungen genügt weiterhin der Katalog, der nur den JSON-Kopf liest.
 
+`Scene.write` wählt die Indexbreite für jede Materialgruppe eines Meshes separat. Bis zum höchsten Index 65 534 genügen 16 Bit. Bei größeren Indizes verwendet der Export 32 Bit, da glTF den Index 65 535 bei 16 Bit reserviert. Positionen und Normalen bleiben in Float32, die Reihenfolge der Dreiecke bleibt erhalten. Eigene Leser können `part.triangles()` verwenden. Für den direkten Zugriff auf dicht gepackte Indexdaten liefert `stadtform.glb.triangle_format(accessor)` das passende Format für `struct.iter_unpack`. Füllbytes zwischen den Pufferansichten gehören nicht zum Indexfeld.
+
 ## Geländedreiecke wiederfinden
 
 [Geometrische Verweise](stadtform/faces.py) verknüpfen einen Schnitt mit der ursprünglichen Fläche. Das Gelände enthält `vertices` mit drei Koordinaten pro Punkt und `triangles` mit Indextripeln je Belag.

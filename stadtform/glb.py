@@ -13,7 +13,19 @@ _HEADER = Struct('<4sIII4s')
 _CHUNK = Struct('<I4s')
 _IDENTITY = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0))
 _VECTOR = Struct('<3f')
-_INDEX = {5121: Struct('<B'), 5123: Struct('<H'), 5125: Struct('<I')}
+_INDEX = {5121: 'B', 5123: 'H', 5125: 'I'}
+
+
+def _index_code(accessor):
+    kind = accessor['componentType']
+    if accessor['type'] != 'SCALAR' or kind not in _INDEX or accessor.get('normalized'):
+        raise ValueError('Expected unsigned indices')
+    return _INDEX[kind]
+
+
+def triangle_format(accessor):
+    """struct format for one triangle in a tightly packed GLB index array."""
+    return '<' + _index_code(accessor)*3
 
 
 def read_header(stream):
@@ -99,9 +111,7 @@ class GLB:
         view = _get(self.document['bufferViews'], acc['bufferView'])
         kind = acc['componentType']
         if indices:
-            if acc['type'] != 'SCALAR' or kind not in _INDEX:
-                raise ValueError('Expected unsigned indices')
-            fmt = _INDEX[kind]
+            fmt = Struct('<' + _index_code(acc))
         else:
             if acc['type'] != 'VEC3' or kind != 5126:
                 raise ValueError('Expected float32 VEC3')
